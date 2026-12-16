@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "ui_MainWindow.h"
+#include "ShapeItem.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -39,6 +40,9 @@ MainWindow::MainWindow(QWidget* parent)
     mainLayout->addWidget(buttonPanel, 1);
     mainLayout->addWidget(view, 4);
     setCentralWidget(central);
+    //Test
+    ShapeItem* testRect = new ShapeItem(ShapeType::Rectangle, QPointF(100, 100), QSizeF(80, 60));
+    scene->addItem(testRect);
 }
 
 MainWindow::~MainWindow()
