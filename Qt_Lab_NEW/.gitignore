@@ -1,0 +1,35 @@
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Build output
+x64/
+Debug/
+Release/
+build/
+out/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+
+# Qt generated files (не коммитим!)
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+*.qm
+*.prl
+
+# SQLite database (данные не коммитим, только структуру)
+*.sqlite
+*.db
+*.sqlite3
+
+# OS
+Thumbs.db
+.DS_Store
