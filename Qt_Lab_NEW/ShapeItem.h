@@ -4,13 +4,7 @@
 #include <QPainter>
 #include <QRectF>
 #include <QPointF>
-
-// Перечисление типов фигур
-enum class ShapeType {
-    Rectangle,
-    Ellipse,
-    Polygon
-};
+#include "TypeShapeItem.h"
 
 // Класс фигуры, которую можно рисовать на сцене и перетаскивать мышкой
 class ShapeItem : public QGraphicsItem

@@ -2,7 +2,7 @@
 #include <QGraphicsSceneMouseEvent>
 #include <QPen>
 #include <QBrush>
-
+#include "TypeShapeItem.h"
 ShapeItem::ShapeItem(ShapeType type, const QPointF& pos, const QSizeF& size, QGraphicsItem* parent)
     : QGraphicsItem(parent)
     , m_type(type)

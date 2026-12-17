@@ -56,5 +56,8 @@
     <ClInclude Include="ShapeItem.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="TypeShapeItem.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>
