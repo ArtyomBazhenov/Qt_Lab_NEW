@@ -4,14 +4,10 @@
 #include <QDebug>
 
 int main(int argc, char* argv[]) {
+    QString pluginPath = "C:/Qt/Qt5.14.2/5.14.2/msvc2015_64/plugins";
+    qputenv("QT_PLUGIN_PATH", pluginPath.toUtf8());
+
     QApplication a(argc, argv);
-
-    DatabaseManager db("shapes.sqlite");
-    if (!db.isConnected()) {
-        qCritical() << "DB not available, exit.";
-        return -1;
-    }
-
     MainWindow w;
     w.show();
 

@@ -6,7 +6,7 @@
 DatabaseManager::DatabaseManager(const QString& dbPath, QObject* parent)
     : QObject(parent)
 {
-    m_database = QSqlDatabase::addDatabase("QSQLITE", "main_connection");
+    m_database = QSqlDatabase::addDatabase("QSQLITE");
     m_database.setDatabaseName(dbPath);
 
     if (!m_database.open()) {
@@ -41,4 +41,55 @@ void DatabaseManager::createTable() {
     else {
         qDebug() << "OK: table 'shapes' ready";
     }
+}
+
+// Вставляет фигуру в таблицу shapes и возвращает её ID.
+int DatabaseManager::insertShape(ShapeType type)
+{
+    QSqlQuery query;
+
+    // Подготавливаем SQL-запрос
+    query.prepare("INSERT INTO shapes (type, connections, count) VALUES (:type, '', 1)");
+
+    // Привязываем значение к параметру :type.
+    // static_cast<int>(type) нужен, потому что enum class не конвертируется в int автоматически.
+    query.bindValue(":type", static_cast<int>(type));
+
+    // Выполняем запрос
+    if (!query.exec()) {
+        qCritical() << "ERROR inserting shape:" << query.lastError().text();
+        return -1;
+    }
+
+    // Получаем ID последней вставленной записи.
+    // lastInsertId() возвращает QVariant, который мы конвертируем в int.
+    int id = query.lastInsertId().toInt();
+    qDebug() << "Shape inserted with ID:" << id;
+
+    return id;
+}
+
+// Загружает все фигуры из таблицы shapes.
+QList<DatabaseManager::ShapeData> DatabaseManager::loadShapes()
+{
+    QList<ShapeData> shapes;
+
+    QSqlQuery query;
+    // Выбираем id, type и count из таблицы
+    if (!query.exec("SELECT id, type, count FROM shapes")) {
+        qCritical() << "ERROR loading shapes:" << query.lastError().text();
+        return shapes;
+    }
+
+    // Проходим по всем строкам результата
+    while (query.next()) {
+        ShapeData data;
+        data.id = query.value(0).toInt();      // первая колонка — id
+        data.type = query.value(1).toInt();    // вторая колонка — type
+        data.count = query.value(2).toInt();   // третья колонка — count
+        shapes.append(data);
+    }
+
+    qDebug() << "Loaded" << shapes.size() << "shapes from database";
+    return shapes;
 }

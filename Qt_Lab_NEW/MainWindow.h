@@ -3,6 +3,7 @@
 #include <QtWidgets/QMainWindow>
 #include "ui_MainWindow.h"
 #include "TypeShapeItem.h"
+#include "DatabaseManager.h"
 
 #include <QGraphicsScene>
 #include <QGraphicsView>
@@ -28,7 +29,9 @@ private:
     // не накладывались друг на друга в одну точку (0,0).
     //  аждый раз при добавлении увеличиваем и смещаем позицию.
     int m_shapeCounter;
-
+    // ”казатель на менеджер базы данных.
+    // —оздаЄтс€ в конструкторе, удал€етс€ автоматически (parent = this).
+    DatabaseManager* m_db;
     // “ри слота Ч по одному на каждую кнопку.
     // "—лот" в Qt Ч это обычный метод, который вызываетс€
     // автоматически, когда св€занный с ним сигнал срабатывает.

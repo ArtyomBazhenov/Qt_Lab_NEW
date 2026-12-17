@@ -15,6 +15,15 @@ MainWindow::MainWindow(QWidget* parent)
 {
     ui->setupUi(this);
     m_shapeCounter = 0;
+   // Передаём this как parent — QObject сам удалит m_db при уничтожении MainWindow.
+   // Файл shapes.sqlite создастся в рабочей директории
+    m_db = new DatabaseManager("shapes.sqlite", this);
+
+    // Проверяем, что БД открылась
+    if (!m_db->isConnected()) {
+        qCritical() << "Failed to connect to database!";
+        // Не выходим из программы, но показываем предупреждение
+    }
 
     setWindowTitle("Rostelekom - Lab");
     resize(1000, 700);
@@ -52,6 +61,24 @@ MainWindow::MainWindow(QWidget* parent)
     mainLayout->addWidget(buttonPanel, 1);
     mainLayout->addWidget(view, 4);
     setCentralWidget(central);
+    // Если в БД уже есть сохранённые фигуры (например, от предыдущего запуска),
+// восстанавливаем их на сцене.
+    QList<DatabaseManager::ShapeData> savedShapes = m_db->loadShapes();
+    for (const auto& data : savedShapes) {
+        // Конвертируем int обратно в enum ShapeType
+        ShapeType type = static_cast<ShapeType>(data.type);
+
+        // Создаём фигуру. Позицию пока ставим фиксированную (100, 100),
+        // потом добавим сохранение координат в БД.
+        ShapeItem* shape = new ShapeItem(type, QPointF(100, 100), QSizeF(80, 60));
+        shape->setShapeId(data.id);
+        scene->addItem(shape);
+
+        // Обновляем счётчик, чтобы новые фигуры не накладывались
+        if (data.id >= m_shapeCounter) {
+            m_shapeCounter = data.id + 1;
+        }
+    }
 }
 
 MainWindow::~MainWindow()
@@ -77,6 +104,14 @@ void MainWindow::addShape(ShapeType type)
 
     // Кладём фигуру на сцену. С этого момента она видна и реагирует на мышь.
     scene->addItem(shape);
+    // Вызываем метод insertShape, который вставит запись в таблицу shapes
+    // и вернёт автоматически сгенерированный ID.
+    int shapeId = m_db->insertShape(type);
+
+    // Сохраняем ID в объекте фигуры, чтобы потом можно было:
+    // - удалить запись из БД при удалении фигуры со сцены
+    // - обновить связи при соединении фигур
+    shape->setShapeId(shapeId);
 
     // Увеличиваем счётчик — следующая фигура будет сдвинута ещё на 30px.
     m_shapeCounter++;
