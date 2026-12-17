@@ -40,6 +40,7 @@ signals:
     // MainWindow подключается к нему и сохраняет координаты в БД.
     void positionChanged(int id, qreal x, qreal y);
     void clicked(int id);
+    void rightClicked(int id);
 private:
     ShapeType m_type;
     QSizeF m_size;

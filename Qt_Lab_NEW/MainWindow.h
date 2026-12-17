@@ -10,6 +10,7 @@
 #include <QGraphicsLineItem>
 #include <QMap>
 #include <QVector>
+#include <QTimer>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindowClass; };
@@ -59,6 +60,8 @@ private:
     // Логика соединения 
     void toggleConnectMode();          // включение/выключение режима
     void onShapeClicked(int id);       // слот: клик по фигуре
+    void onShapeRightClicked(int id);
+    void deleteShapeWithConnections(int id);
     void connectShapes(int id1, int id2);  // создать связь id1-id2
     bool connectionExists(int id1, int id2); // проверка дубликата
     void updateConnectionLines();      // пересчёт координат всех линий

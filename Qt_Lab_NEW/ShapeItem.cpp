@@ -54,26 +54,45 @@ void ShapeItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
     }
 }
 
-// Начало перетаскивания
+// Обработка нажатия кнопки мыши на фигуре
 void ShapeItem::mousePressEvent(QGraphicsSceneMouseEvent* event)
 {
-    m_dragStartPos = event->pos();
-    m_isDragging = true;
+    // Проверяем, какая кнопка мыши была нажата
+    if (event->button() == Qt::RightButton) {
+        // Правый клик — только эмитим сигнал для контекстного меню.
+        // Перетаскивание НЕ начинаем, чтобы фигура не "уплывала"
+        // под курсором, пока пользователь выбирает пункт меню.
+        emit rightClicked(m_id);
+    }
+    else {
+        // Левый клик — начинаем перетаскивание И эмитим сигнал
+        // для режима соединения (MainWindow слушает clicked).
+        m_dragStartPos = event->pos();
+        m_isDragging = true;
+        emit clicked(m_id);
+    }
 
-    emit clicked(m_id);
+    // Обязательно вызываем базовую реализацию — иначе Qt не обработает
+    // событие (фигура не получит фокус, не будет перетаскиваться и т.д.)
     QGraphicsItem::mousePressEvent(event);
 }
-
-// Во время перетаскивания
+// Перемещение мыши при зажатой кнопке (перетаскивание)
 void ShapeItem::mouseMoveEvent(QGraphicsSceneMouseEvent* event)
 {
+    // Перетаскиваем только если левая кнопка зажата и мы в режиме drag
     if (m_isDragging) {
-        // Перемещаем фигуру
+        // event->pos() — позиция курсора в локальных координатах фигуры.
+        // m_dragStartPos — где курсор был в момент нажатия.
+        // Разница = насколько сдвинулась мышь за этот шаг.
+        // Прибавляем сдвиг к текущей позиции фигуры.
         setPos(pos() + event->pos() - m_dragStartPos);
     }
+
+    // Обязательно передаём событие базовому классу —
+    // иначе не сработает ItemIsMovable и Qt не обновит координаты
+    // корректно (могут быть артефакты при быстром движении).
     QGraphicsItem::mouseMoveEvent(event);
 }
-
 // Конец перетаскивания
 void ShapeItem::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
 {

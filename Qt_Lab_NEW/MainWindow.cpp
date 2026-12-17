@@ -9,6 +9,9 @@
 #include <QPushButton>
 #include <QWidget>
 #include <QDebug>
+#include <QMenu>
+#include <QAction>
+#include <QCursor>
 
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent)
@@ -89,6 +92,9 @@ MainWindow::MainWindow(QWidget* parent)
             updateConnectionLines();
             });
 
+        connect(shape, &ShapeItem::clicked, this, &MainWindow::onShapeClicked);
+        connect(shape, &ShapeItem::rightClicked, this, &MainWindow::onShapeRightClicked);   
+
         if (data.id >= m_shapeCounter) {
             m_shapeCounter = data.id + 1;
         }
@@ -122,6 +128,8 @@ void MainWindow::addShape(ShapeType type)
     scene->addItem(shape);
     //Клик по фигуре
     connect(shape, &ShapeItem::clicked, this, &MainWindow::onShapeClicked);
+    // Правые клики по фигуре 
+    connect(shape, &ShapeItem::rightClicked, this, &MainWindow::onShapeRightClicked);
     //Подключаем сигнал positionChanged к слоту
     connect(shape, &ShapeItem::positionChanged, this, [this, shape](int id, qreal x, qreal y) {
         m_db->updateShapePosition(shape->shapeId(), x, y);
@@ -326,4 +334,97 @@ void MainWindow::restoreConnections()
     // Расставляем все восстановленные линии по центрам фигур
     updateConnectionLines();
     qDebug() << "Restored" << m_connections.size() << "connections";
+}
+
+// Обработка правого клика по фигуре 
+void MainWindow::onShapeRightClicked(int id)
+{
+    if (id == -1) {
+        qWarning() << "Shape not saved to DB yet, cannot delete";
+        return;
+    }
+    if (!m_shapes.contains(id)) {
+        qWarning() << "Shape not found in map:" << id;
+        return;
+    }
+
+    QMenu menu;
+    QAction* deleteAction = menu.addAction("Удалить фигуру");
+    QAction* selected = menu.exec(QCursor::pos());
+
+    if (selected == deleteAction) {
+        // === ФИКС use-after-free ===
+        // НЕ удаляем синхронно! menu.exec() блокирующий, и после его
+        // возврата управление вернётся в mousePressEvent() того самого
+        // ShapeItem, который мы удалим. Удаление сейчас = падение.
+        // QTimer::singleShot(0, ...) откладывает вызов на следующий цикл
+        // событий, когда стек mousePressEvent уже очищен.
+        QTimer::singleShot(0, this, [this, id]() {
+            deleteShapeWithConnections(id);
+            });
+    }
+}
+//Каскадное удаление фигуры и всех её связей
+void MainWindow::deleteShapeWithConnections(int id)
+{
+    qDebug() << "Deleting shape" << id << "with all connections";
+
+    // 1. Находим все связи, где участвует эта фигура
+    QList<int> connectionsToRemove;  // индексы связей в m_connections
+    QList<int> connectedShapeIds;    // id фигур, связанных с удаляемой
+
+    for (int i = 0; i < m_connections.size(); ++i) {
+        const Connection& conn = m_connections[i];
+        if (conn.from == id || conn.to == id) {
+            connectionsToRemove.append(i);
+
+            // Запоминаем id второй фигуры (не удаляемой)
+            int otherId = (conn.from == id) ? conn.to : conn.from;
+            connectedShapeIds.append(otherId);
+        }
+    }
+
+    // 2. Удаляем линии связей со сцены (в обратном порядке, чтобы индексы не сдвигались)
+    for (int i = connectionsToRemove.size() - 1; i >= 0; --i) {
+        int connIndex = connectionsToRemove[i];
+        QGraphicsLineItem* line = m_connections[connIndex].line;
+
+        // Удаляем линию со сцены
+        if (line) {
+            scene->removeItem(line);
+            delete line;
+        }
+
+        // Удаляем связь из списка
+        m_connections.removeAt(connIndex);
+    }
+
+    // 3. Обновляем поле connections у связанных фигур в БД
+    for (int connectedId : connectedShapeIds) {
+        // Собираем актуальный список связей для этой фигуры
+        QList<int> currentConnections;
+        for (const auto& conn : m_connections) {
+            if (conn.from == connectedId) currentConnections.append(conn.to);
+            if (conn.to == connectedId) currentConnections.append(conn.from);
+        }
+
+        // Сохраняем обновлённый список в БД
+        m_db->updateConnections(connectedId, currentConnections);
+    }
+
+    // 4. Удаляем саму фигуру из БД
+    m_db->deleteShape(id);
+
+    // 5. Удаляем фигуру со сцены
+    ShapeItem* shape = m_shapes.value(id, nullptr);
+    if (shape) {
+        scene->removeItem(shape);
+        delete shape;
+    }
+
+    // 6. Удаляем фигуру из карты
+    m_shapes.remove(id);
+
+    qDebug() << "Shape" << id << "deleted successfully";
+    statusBar()->showMessage(QString("Фигура %1 удалена").arg(id), 3000);
 }

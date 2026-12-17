@@ -11,14 +11,15 @@ class DatabaseManager : public QObject {
     Q_OBJECT
 
 public:
-    explicit DatabaseManager(const QString& dbPath = "shapes.sqlite",
-        QObject* parent = nullptr);
+    explicit DatabaseManager(const QString& dbPath = "shapes.sqlite", QObject* parent = nullptr);
     ~DatabaseManager();
+    //Удаление фигуры из БД по Id
+    void deleteShape(int id);
 
     bool isConnected() const;
     // Вставляет новую фигуру в БД и возвращает её ID (автоматически сгенерированный SQLite).
-// Принимает тип фигуры (enum ShapeType).
-// Возвращает ID записи или -1 в случае ошибки.
+    // Принимает тип фигуры (enum ShapeType).
+    // Возвращает ID записи или -1 в случае ошибки.
     int insertShape(ShapeType type, qreal x, qreal y);
 
     // Загружает все фигуры из БД.

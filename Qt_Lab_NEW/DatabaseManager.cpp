@@ -162,3 +162,17 @@ void DatabaseManager::updateConnections(int id, const QList<int>& connectedIds)
             << serializeConnections(connectedIds);
     }
 }
+
+void DatabaseManager::deleteShape(int id)
+{
+    QSqlQuery query;
+    query.prepare("DELETE FROM shapes WHERE id = :id");
+    query.bindValue(":id", id);
+
+    if (!query.exec()) {
+        qCritical() << "ERROR deleting shape:" << query.lastError().text();
+    }
+    else {
+        qDebug() << "Shape" << id << "deleted from database";
+    }
+}
