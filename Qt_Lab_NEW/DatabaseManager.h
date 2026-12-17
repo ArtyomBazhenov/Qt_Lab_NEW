@@ -19,7 +19,7 @@ public:
     // Вставляет новую фигуру в БД и возвращает её ID (автоматически сгенерированный SQLite).
 // Принимает тип фигуры (enum ShapeType).
 // Возвращает ID записи или -1 в случае ошибки.
-    int insertShape(ShapeType type);
+    int insertShape(ShapeType type, qreal x, qreal y);
 
     // Загружает все фигуры из БД.
     // Возвращает список структур ShapeData, где каждая структура содержит:
@@ -30,8 +30,14 @@ public:
         int id;
         int type;
         int count;
+        qreal x;
+        qreal y;
     };
     QList<ShapeData> loadShapes();
+    // Обновляет координаты фигуры в БД.
+    // Вызывается из MainWindow, когда пользователь перетаскивает фигуру.
+    // Принимает ID фигуры и новые координаты x, y.
+    void updateShapePosition(int id, qreal x, qreal y);
 private:
     void createTable();
     QSqlDatabase m_database;

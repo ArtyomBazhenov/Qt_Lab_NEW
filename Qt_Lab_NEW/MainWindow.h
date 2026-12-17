@@ -4,6 +4,7 @@
 #include "ui_MainWindow.h"
 #include "TypeShapeItem.h"
 #include "DatabaseManager.h"
+#include "ShapeItem.h"
 
 #include <QGraphicsScene>
 #include <QGraphicsView>

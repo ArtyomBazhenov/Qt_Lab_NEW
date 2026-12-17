@@ -27,12 +27,17 @@ bool DatabaseManager::isConnected() const {
 
 void DatabaseManager::createTable() {
     QSqlQuery query;
+    // === ДОБАВЛЕНО: колонки pos_x и pos_y для хранения координат фигуры ===
+    // DEFAULT 0 — если фигура создана без координат (старые записи),
+    // они получат значение 0 и отобразятся в левом верхнем углу.
     QString sql = R"(
         CREATE TABLE IF NOT EXISTS shapes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             type INTEGER NOT NULL,
             connections TEXT DEFAULT '',
-            count INTEGER DEFAULT 0
+            count INTEGER DEFAULT 0,
+            pos_x REAL DEFAULT 0,
+            pos_y REAL DEFAULT 0
         )
     )";
     if (!query.exec(sql)) {
@@ -44,17 +49,18 @@ void DatabaseManager::createTable() {
 }
 
 // Вставляет фигуру в таблицу shapes и возвращает её ID.
-int DatabaseManager::insertShape(ShapeType type)
+int DatabaseManager::insertShape(ShapeType type, qreal x, qreal y)
 {
     QSqlQuery query;
 
     // Подготавливаем SQL-запрос
-    query.prepare("INSERT INTO shapes (type, connections, count) VALUES (:type, '', 1)");
+    query.prepare("INSERT INTO shapes (type, connections, count, pos_x, pos_y) " "VALUES (:type, '', 1, :x, :y)");
 
     // Привязываем значение к параметру :type.
     // static_cast<int>(type) нужен, потому что enum class не конвертируется в int автоматически.
     query.bindValue(":type", static_cast<int>(type));
-
+    query.bindValue(":x", x); 
+    query.bindValue(":y", y);
     // Выполняем запрос
     if (!query.exec()) {
         qCritical() << "ERROR inserting shape:" << query.lastError().text();
@@ -75,21 +81,40 @@ QList<DatabaseManager::ShapeData> DatabaseManager::loadShapes()
     QList<ShapeData> shapes;
 
     QSqlQuery query;
-    // Выбираем id, type и count из таблицы
-    if (!query.exec("SELECT id, type, count FROM shapes")) {
+    if (!query.exec("SELECT id, type, count, pos_x, pos_y FROM shapes")) {
         qCritical() << "ERROR loading shapes:" << query.lastError().text();
         return shapes;
     }
 
-    // Проходим по всем строкам результата
     while (query.next()) {
         ShapeData data;
-        data.id = query.value(0).toInt();      // первая колонка — id
-        data.type = query.value(1).toInt();    // вторая колонка — type
-        data.count = query.value(2).toInt();   // третья колонка — count
+        data.id = query.value(0).toInt();
+        data.type = query.value(1).toInt();
+        data.count = query.value(2).toInt();
+        data.x = query.value(3).toReal();    
+        data.y = query.value(4).toReal();    
         shapes.append(data);
     }
 
     qDebug() << "Loaded" << shapes.size() << "shapes from database";
     return shapes;
+}
+
+//Обновление координат фигуры в БД
+void DatabaseManager::updateShapePosition(int id, qreal x, qreal y)
+{
+    QSqlQuery query;
+    // UPDATE изменяет существующую запись. WHERE id = :id — условие,
+    // чтобы обновить только нужную фигуру, а не все.
+    query.prepare("UPDATE shapes SET pos_x = :x, pos_y = :y WHERE id = :id");
+    query.bindValue(":x", x);
+    query.bindValue(":y", y);
+    query.bindValue(":id", id);
+
+    if (!query.exec()) {
+        qCritical() << "ERROR updating shape position:" << query.lastError().text();
+    }
+    else {
+        qDebug() << "Shape" << id << "moved to (" << x << "," << y << ")";
+    }
 }

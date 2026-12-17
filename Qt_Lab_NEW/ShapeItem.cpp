@@ -3,22 +3,21 @@
 #include <QPen>
 #include <QBrush>
 #include "TypeShapeItem.h"
-ShapeItem::ShapeItem(ShapeType type, const QPointF& pos, const QSizeF& size, QGraphicsItem* parent)
-    : QGraphicsItem(parent)
+
+ShapeItem::ShapeItem(ShapeType type, const QPointF& pos,
+    const QSizeF& size, QGraphicsItem* parent)
+    : QObject(nullptr)         
+    , QGraphicsItem(parent)     
     , m_type(type)
     , m_size(size)
-    , m_id(-1) // Пока не сохранён в БД
+    , m_id(-1)
     , m_isDragging(false)
 {
-    // Устанавливаем позицию фигуры на сцене
     setPos(pos);
-
-    // Разрешаем перетаскивание
     setFlag(QGraphicsItem::ItemIsMovable, true);
     setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
 }
 
-// Возвращает прямоугольник, который занимает фигура (нужен для Qt)
 QRectF ShapeItem::boundingRect() const
 {
     return QRectF(0, 0, m_size.width(), m_size.height());
@@ -78,4 +77,26 @@ void ShapeItem::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
 {
     m_isDragging = false;
     QGraphicsItem::mouseReleaseEvent(event);
+}
+
+// Изменение свойств фигуры
+QVariant ShapeItem::itemChange(GraphicsItemChange change, const QVariant& value)
+{
+    // Qt передаёт нам тип изменения (change) и новое значение (value).
+    // Нас интересует только изменение позиции — ItemPositionChange.
+    if (change == ItemPositionChange && scene()) {
+        // value содержит новую позицию (QPointF).
+        // Извлекаем её через value.toPointF().
+        QPointF newPos = value.toPointF();
+
+        // Эмитируем сигнал, чтобы MainWindow знал о новой позиции.
+        // m_id — это ID фигуры из БД (устанавливается через setShapeId).
+        // Если m_id == -1, значит фигура ещё не сохранена в БД — сигнал не нужен.
+        if (m_id != -1) {
+            emit positionChanged(m_id, newPos.x(), newPos.y());
+        }
+    }
+
+    // Обязательно вызываем базовую реализацию — иначе Qt не применит изменение.
+    return QGraphicsItem::itemChange(change, value);
 }

@@ -70,10 +70,13 @@ MainWindow::MainWindow(QWidget* parent)
 
         // Создаём фигуру. Позицию пока ставим фиксированную (100, 100),
         // потом добавим сохранение координат в БД.
-        ShapeItem* shape = new ShapeItem(type, QPointF(100, 100), QSizeF(80, 60));
+        ShapeItem* shape = new ShapeItem(type, QPointF(data.x, data.y), QSizeF(80, 60));
         shape->setShapeId(data.id);
         scene->addItem(shape);
-
+        //ПОдключаем сигнал для загруженных фигур
+        connect(shape, &ShapeItem::positionChanged, this, [this, shape](int id, qreal x, qreal y) {
+            m_db->updateShapePosition(shape->shapeId(), x, y);
+            });
         // Обновляем счётчик, чтобы новые фигуры не накладывались
         if (data.id >= m_shapeCounter) {
             m_shapeCounter = data.id + 1;
@@ -104,9 +107,12 @@ void MainWindow::addShape(ShapeType type)
 
     // Кладём фигуру на сцену. С этого момента она видна и реагирует на мышь.
     scene->addItem(shape);
+    //Подключаем сигнал positionChanged к слоту
+    connect(shape, &ShapeItem::positionChanged, this, [this, shape](int id, qreal x, qreal y) {m_db->updateShapePosition(shape->shapeId(), x, y);});
+
     // Вызываем метод insertShape, который вставит запись в таблицу shapes
     // и вернёт автоматически сгенерированный ID.
-    int shapeId = m_db->insertShape(type);
+    int shapeId = m_db->insertShape(type, x, y);
 
     // Сохраняем ID в объекте фигуры, чтобы потом можно было:
     // - удалить запись из БД при удалении фигуры со сцены
