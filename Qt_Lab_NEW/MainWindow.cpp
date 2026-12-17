@@ -1,3 +1,4 @@
+#pragma execution_character_set("utf-8")
 #include "MainWindow.h"
 #include "ui_MainWindow.h"
 #include "ShapeItem.h"
@@ -15,8 +16,11 @@ MainWindow::MainWindow(QWidget* parent)
 {
     ui->setupUi(this);
     m_shapeCounter = 0;
-   // Передаём this как parent — QObject сам удалит m_db при уничтожении MainWindow.
-   // Файл shapes.sqlite создастся в рабочей директории
+
+    m_connectMode = false;
+    m_firstSelectedId = -1;
+    // Передаём this как parent — QObject сам удалит m_db при уничтожении MainWindow.
+    // Файл shapes.sqlite создастся в рабочей директории
     m_db = new DatabaseManager("shapes.sqlite", this);
 
     // Проверяем, что БД открылась
@@ -41,17 +45,20 @@ MainWindow::MainWindow(QWidget* parent)
     QPushButton* btnRect = new QPushButton("Rectangle", buttonPanel);
     QPushButton* btnEllipse = new QPushButton("Ellipse", buttonPanel);
     QPushButton* btnPolygon = new QPushButton("Polygon", buttonPanel);
+    QPushButton* btnConnect = new QPushButton("Соединить", buttonPanel);
+    btnConnect->setCheckable(true);
 
     btnLayout->addWidget(btnRect);
     btnLayout->addWidget(btnEllipse);
     btnLayout->addWidget(btnPolygon);
-
+    btnLayout->addWidget(btnConnect);
     // Синтаксис connect(источник_сигнала, сигнал, получатель, слот).
 // Когда пользователь кликнет на btnRect, Qt автоматически вызовет
 // this->addRectangle().
     connect(btnRect, &QPushButton::clicked, this, &MainWindow::addRectangle);
     connect(btnEllipse, &QPushButton::clicked, this, &MainWindow::addEllipse);
     connect(btnPolygon, &QPushButton::clicked, this, &MainWindow::addPolygon);
+    connect(btnConnect, &QPushButton::toggled, this, &MainWindow::toggleConnectMode);
 
     btnLayout->addStretch();
 
@@ -63,25 +70,31 @@ MainWindow::MainWindow(QWidget* parent)
     setCentralWidget(central);
     // Если в БД уже есть сохранённые фигуры (например, от предыдущего запуска),
 // восстанавливаем их на сцене.
+
     QList<DatabaseManager::ShapeData> savedShapes = m_db->loadShapes();
     for (const auto& data : savedShapes) {
-        // Конвертируем int обратно в enum ShapeType
         ShapeType type = static_cast<ShapeType>(data.type);
 
-        // Создаём фигуру. Позицию пока ставим фиксированную (100, 100),
-        // потом добавим сохранение координат в БД.
         ShapeItem* shape = new ShapeItem(type, QPointF(data.x, data.y), QSizeF(80, 60));
         shape->setShapeId(data.id);
         scene->addItem(shape);
-        //ПОдключаем сигнал для загруженных фигур
+
+        // Регистрируем фигуру в карте 
+        m_shapes[data.id] = shape;
+
+        // Подключаем сигналы для загруженной фигуры 
+        connect(shape, &ShapeItem::clicked, this, &MainWindow::onShapeClicked);
         connect(shape, &ShapeItem::positionChanged, this, [this, shape](int id, qreal x, qreal y) {
             m_db->updateShapePosition(shape->shapeId(), x, y);
+            updateConnectionLines();
             });
-        // Обновляем счётчик, чтобы новые фигуры не накладывались
+
         if (data.id >= m_shapeCounter) {
             m_shapeCounter = data.id + 1;
         }
     }
+
+    restoreConnections();
 }
 
 MainWindow::~MainWindow()
@@ -107,8 +120,13 @@ void MainWindow::addShape(ShapeType type)
 
     // Кладём фигуру на сцену. С этого момента она видна и реагирует на мышь.
     scene->addItem(shape);
+    //Клик по фигуре
+    connect(shape, &ShapeItem::clicked, this, &MainWindow::onShapeClicked);
     //Подключаем сигнал positionChanged к слоту
-    connect(shape, &ShapeItem::positionChanged, this, [this, shape](int id, qreal x, qreal y) {m_db->updateShapePosition(shape->shapeId(), x, y);});
+    connect(shape, &ShapeItem::positionChanged, this, [this, shape](int id, qreal x, qreal y) {
+        m_db->updateShapePosition(shape->shapeId(), x, y);
+        updateConnectionLines();
+        });
 
     // Вызываем метод insertShape, который вставит запись в таблицу shapes
     // и вернёт автоматически сгенерированный ID.
@@ -118,7 +136,8 @@ void MainWindow::addShape(ShapeType type)
     // - удалить запись из БД при удалении фигуры со сцены
     // - обновить связи при соединении фигур
     shape->setShapeId(shapeId);
-
+    //Запоминаем фигуру в карте по id 
+    m_shapes[shapeId] = shape;
     // Увеличиваем счётчик — следующая фигура будет сдвинута ещё на 30px.
     m_shapeCounter++;
 
@@ -140,4 +159,171 @@ void MainWindow::addEllipse()
 void MainWindow::addPolygon()
 {
     addShape(ShapeType::Polygon);
+}
+
+
+//==============СВЯЗИ==============//
+//Включение/выключение режима соединения 
+void MainWindow::toggleConnectMode()
+{
+    // Считываем состояние кнопки напрямую (без параметра сигнала)
+    m_connectMode = !m_connectMode;
+
+    // Сбрасываем выбор, если пользователь вышел из режима на середине
+    if (!m_connectMode) {
+        m_firstSelectedId = -1;
+        statusBar()->clearMessage();
+    }
+    else {
+        statusBar()->showMessage("Режим соединения: кликните по первой фигуре");
+    }
+}
+
+// Обработка клика по фигуре 
+void MainWindow::onShapeClicked(int id)
+{
+    // В обычном режиме клики по фигурам ничего не делают
+    if (!m_connectMode) return;
+
+    // Фигура ещё не сохранена в БД (id = -1) — не с чем соединять
+    if (id == -1) {
+        qWarning() << "Shape not saved to DB yet, cannot connect";
+        return;
+    }
+
+    if (m_firstSelectedId == -1) {
+        // Первая фигура выбрана — запоминаем и просим вторую
+        m_firstSelectedId = id;
+        statusBar()->showMessage(
+            QString("Выбрана фигура %1. Кликните по второй для соединения.").arg(id));
+    }
+    else {
+        // Вторая фигура — пробуем соединить
+        int id1 = m_firstSelectedId;
+        int id2 = id;
+
+        // Нельзя соединить фигуру саму с собой
+        if (id1 == id2) {
+            statusBar()->showMessage("Нельзя соединить фигуру с самой собой!");
+            return;
+        }
+
+        // Проверяем, что связь не существует (иначе дубликат)
+        if (connectionExists(id1, id2)) {
+            statusBar()->showMessage("Такая связь уже существует!");
+        }
+        else {
+            connectShapes(id1, id2);
+        }
+
+        // Сбрасываем выбор — готовы к следующей паре
+        m_firstSelectedId = -1;
+        statusBar()->showMessage("Связь создана! Выберите следующую пару.");
+    }
+}
+
+// Проверка существования связи 
+bool MainWindow::connectionExists(int id1, int id2)
+{
+    // Связь двусторонняя, поэтому проверяем оба порядка: (id1,id2) и (id2,id1)
+    for (const auto& conn : m_connections) {
+        if ((conn.from == id1 && conn.to == id2) ||
+            (conn.from == id2 && conn.to == id1)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Создание связи (линия + БД) 
+void MainWindow::connectShapes(int id1, int id2)
+{
+    // Ищем объекты фигур по id, чтобы получить их центры
+    if (!m_shapes.contains(id1) || !m_shapes.contains(id2)) {
+        qWarning() << "Shape not found in map, cannot connect";
+        return;
+    }
+
+    // Создаём линию на сцене. Координаты пока нулевые —
+    // сразу пересчитаем через updateConnectionLines()
+    QGraphicsLineItem* line = new QGraphicsLineItem();
+    line->setPen(QPen(Qt::darkBlue, 2, Qt::SolidLine));
+    scene->addItem(line);
+
+    // Запоминаем связь в памяти
+    Connection conn;
+    conn.from = id1;
+    conn.to = id2;
+    conn.line = line;
+    m_connections.append(conn);
+
+    // Перерисовываем все линии (в т.ч. новую)
+    updateConnectionLines();
+
+    // Сохраняем в БД для ОБЕИХ фигур (связь двусторонняя)
+    // Собираем актуальные списки связей из m_connections
+    QList<int> conn1, conn2;
+    for (const auto& c : m_connections) {
+        if (c.from == id1) conn1.append(c.to);
+        if (c.to == id1) conn1.append(c.from);
+        if (c.from == id2) conn2.append(c.to);
+        if (c.to == id2) conn2.append(c.from);
+    }
+    m_db->updateConnections(id1, conn1);
+    m_db->updateConnections(id2, conn2);
+
+    qDebug() << "Connected shapes" << id1 << "<->" << id2;
+}
+
+// Пересчёт координат всех линий 
+// Вызывается при каждом движении любой фигуры.
+void MainWindow::updateConnectionLines()
+{
+    for (const auto& conn : m_connections) {
+        // Находим обе фигуры
+        ShapeItem* s1 = m_shapes.value(conn.from, nullptr);
+        ShapeItem* s2 = m_shapes.value(conn.to, nullptr);
+        if (!s1 || !s2) continue;   // фигура могла быть удалена
+
+        // Линия идёт от центра к центру
+        QPointF p1 = s1->center();
+        QPointF p2 = s2->center();
+        conn.line->setLine(p1.x(), p1.y(), p2.x(), p2.y());
+    }
+}
+
+// Восстановление линий связей из БД при старте 
+void MainWindow::restoreConnections()
+{
+    // Читаем все фигуры из БД (там уже есть поле connections)
+    QList<DatabaseManager::ShapeData> savedShapes = m_db->loadShapes();
+
+    // Используем QSet-подобную проверку через connectionExists,
+    // чтобы не создать дубликат линии (связь хранится у обеих фигур!)
+    for (const auto& data : savedShapes) {
+        for (int connectedId : data.connections) {
+            // Пропускаем, если линия уже нарисована (мы её увидели
+            // со стороны второй фигуры)
+            if (connectionExists(data.id, connectedId)) continue;
+
+            // Проверяем, что обе фигуры реально есть на сцене
+            if (!m_shapes.contains(data.id) || !m_shapes.contains(connectedId)) continue;
+
+            // Создаём линию так же, как в connectShapes, но БЕЗ записи в БД
+            // (она уже там есть — мы просто восстанавливаем визуал)
+            QGraphicsLineItem* line = new QGraphicsLineItem();
+            line->setPen(QPen(Qt::darkBlue, 2, Qt::SolidLine));
+            scene->addItem(line);
+
+            Connection conn;
+            conn.from = data.id;
+            conn.to = connectedId;
+            conn.line = line;
+            m_connections.append(conn);
+        }
+    }
+
+    // Расставляем все восстановленные линии по центрам фигур
+    updateConnectionLines();
+    qDebug() << "Restored" << m_connections.size() << "connections";
 }

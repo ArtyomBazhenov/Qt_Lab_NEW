@@ -59,6 +59,8 @@ void ShapeItem::mousePressEvent(QGraphicsSceneMouseEvent* event)
 {
     m_dragStartPos = event->pos();
     m_isDragging = true;
+
+    emit clicked(m_id);
     QGraphicsItem::mousePressEvent(event);
 }
 

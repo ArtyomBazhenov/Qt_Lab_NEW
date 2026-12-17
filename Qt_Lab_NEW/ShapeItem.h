@@ -32,12 +32,14 @@ public:
     void mousePressEvent(QGraphicsSceneMouseEvent* event) override;
     void mouseMoveEvent(QGraphicsSceneMouseEvent* event) override;
     void mouseReleaseEvent(QGraphicsSceneMouseEvent* event) override;
-
+    QPointF center() const {
+        return pos() + QPointF(m_size.width() / 2.0, m_size.height() / 2.0);
+    }
 signals:
     // Эмитируется из itemChange() при перетаскивании.
     // MainWindow подключается к нему и сохраняет координаты в БД.
     void positionChanged(int id, qreal x, qreal y);
-
+    void clicked(int id);
 private:
     ShapeType m_type;
     QSizeF m_size;

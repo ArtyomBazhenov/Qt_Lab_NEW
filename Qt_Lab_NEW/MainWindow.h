@@ -1,13 +1,15 @@
 #pragma once
-
-#include <QtWidgets/QMainWindow>
 #include "ui_MainWindow.h"
 #include "TypeShapeItem.h"
 #include "DatabaseManager.h"
 #include "ShapeItem.h"
 
+#include <QtWidgets/QMainWindow>
 #include <QGraphicsScene>
 #include <QGraphicsView>
+#include <QGraphicsLineItem>
+#include <QMap>
+#include <QVector>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindowClass; };
@@ -20,7 +22,21 @@ class MainWindow : public QMainWindow
 public:
     MainWindow(QWidget* parent = nullptr);
     ~MainWindow();
+    bool m_connectMode;          // true = сейчас соединяем фигуры
+    int m_firstSelectedId;       // id первой выбранной фигуры (-1 = ещё не выбрана)
 
+    // Карта "id фигуры -> объект" 
+    // Нужна, чтобы по id из сигнала clicked() найти фигуру и взять её центр.
+    QMap<int, ShapeItem*> m_shapes;
+
+    //Список всех связей с линиями 
+    // Одна запись = одна линия между двумя фигурами.
+    struct Connection {
+        int from;                    // id первой фигуры
+        int to;                      // id второй фигуры
+        QGraphicsLineItem* line;     // указатель на линию на сцене
+    };
+    QVector<Connection> m_connections;
 private:
     Ui::MainWindowClass* ui;
     QGraphicsScene* scene;
@@ -40,9 +56,18 @@ private:
     void addRectangle();
     void addEllipse();
     void addPolygon();
+    // Логика соединения 
+    void toggleConnectMode();          // включение/выключение режима
+    void onShapeClicked(int id);       // слот: клик по фигуре
+    void connectShapes(int id1, int id2);  // создать связь id1-id2
+    bool connectionExists(int id1, int id2); // проверка дубликата
+    void updateConnectionLines();      // пересчёт координат всех линий
+    void restoreConnections();         // восстановить линии из БД при старте
 
     // Общий метод для создания фигуры любого типа.
     // Вызывается из трёх слотов выше, чтобы не дублировать код.
     // Принимает тип (enum ShapeType)
     void addShape(ShapeType type);
+
+
 };

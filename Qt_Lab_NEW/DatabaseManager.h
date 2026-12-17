@@ -32,12 +32,19 @@ public:
         int count;
         qreal x;
         qreal y;
+        QList<int> connections;
     };
     QList<ShapeData> loadShapes();
     // Обновляет координаты фигуры в БД.
     // Вызывается из MainWindow, когда пользователь перетаскивает фигуру.
     // Принимает ID фигуры и новые координаты x, y.
     void updateShapePosition(int id, qreal x, qreal y);
+
+    void updateConnections(int id, const QList<int>& connectedIds);
+    // Хелперы для преобразования строки <-> список.
+    // Сделаны статическими, потому что не зависят от состояния БД.
+    static QString serializeConnections(const QList<int>& ids);
+    static QList<int> parseConnections(const QString& str);
 private:
     void createTable();
     QSqlDatabase m_database;
