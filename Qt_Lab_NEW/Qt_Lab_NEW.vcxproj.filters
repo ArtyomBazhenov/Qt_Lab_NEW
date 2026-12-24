@@ -51,9 +51,12 @@
     <QtMoc Include="DatabaseManager.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <QtMoc Include="ShapeItem.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="ShapeItem.h">
+    <ClInclude Include="TypeShapeItem.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

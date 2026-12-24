@@ -104,7 +104,8 @@
     <QtMoc Include="DatabaseManager.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="ShapeItem.h" />
+    <QtMoc Include="ShapeItem.h" />
+    <ClInclude Include="TypeShapeItem.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Condition="Exists('$(QtMsBuild)\qt.targets')">
