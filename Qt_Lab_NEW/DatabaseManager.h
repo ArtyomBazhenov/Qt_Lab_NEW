@@ -11,6 +11,7 @@ class DatabaseManager : public QObject {
     Q_OBJECT
 
 public:
+    QSqlDatabase& getDatabase() { return m_database; }
     explicit DatabaseManager(const QString& dbPath = "shapes.sqlite", QObject* parent = nullptr);
     ~DatabaseManager();
     //Удаление фигуры из БД по Id

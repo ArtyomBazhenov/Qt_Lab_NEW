@@ -31,7 +31,18 @@ void ShapeItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
 
     // Настраиваем кисть и перо
     QPen pen(Qt::black, 2);
-    QBrush brush(Qt::lightGray);
+
+    // === ДОБАВЛЕНО: если фигура подсвечена — рисуем жёлтым с толстой рамкой ===
+    // Это визуальная обратная связь: пользователь сразу видит,
+    // какая строка таблицы какой фигуре соответствует.
+    QBrush brush = m_isHighlighted ? QBrush(Qt::yellow) : QBrush(Qt::lightGray);
+    if (m_isHighlighted) {
+        pen.setWidth(3);
+        pen.setColor(Qt::darkRed);
+    }
+
+    painter->setPen(pen);
+    painter->setBrush(brush);
     painter->setPen(pen);
     painter->setBrush(brush);
 

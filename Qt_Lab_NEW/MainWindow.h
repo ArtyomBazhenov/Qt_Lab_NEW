@@ -11,6 +11,10 @@
 #include <QMap>
 #include <QVector>
 #include <QTimer>
+#include <QTabWidget>
+#include <QTableView>
+#include <QSqlTableModel>
+#include <QPushButton>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindowClass; };
@@ -72,5 +76,17 @@ private:
     // Принимает тип (enum ShapeType)
     void addShape(ShapeType type);
 
+    QTabWidget* tabWidget;           // Переключатель между графом и таблицей
+    QTableView* tableView;           // Сама таблица
+    QSqlTableModel* tableModel;      // Модель данных из БД
+    QPushButton* btnRefreshTable;    // Кнопка обновления таблицы
+    QPushButton* btnFilterAll;       // Фильтр: показать все
+    QPushButton* btnFilterRect;      // Фильтр: только прямоугольники
+    QPushButton* btnFilterEllipse;   // Фильтр: только эллипсы
+    QPushButton* btnFilterPolygon;   // Фильтр: только многоугольники
+
+    void setupTableView();           // Метод настройки таблицы
+    void onTableDoubleClicked(const QModelIndex& index);  // Двойной клик по строке
+    void applyFilter(int type);      // Применить фильтр по типу фигуры
 
 };

@@ -35,6 +35,15 @@ public:
     QPointF center() const {
         return pos() + QPointF(m_size.width() / 2.0, m_size.height() / 2.0);
     }
+    // Когда пользователь двойным кликом выбирает фигуру в таблице,
+    // MainWindow включает подсветку, а через 2 секунды выключает.
+    // paint() проверяет этот флаг и рисует жёлтым вместо серого.
+    void setHighlighted(bool on) {
+        m_isHighlighted = on;
+        // update() перерисовывает фигуру. Без неё Qt не узнает,
+        // что внешний вид изменился, и цвет не поменяется.
+        update();
+    }
 signals:
     // Эмитируется из itemChange() при перетаскивании.
     // MainWindow подключается к нему и сохраняет координаты в БД.
@@ -45,7 +54,7 @@ private:
     ShapeType m_type;
     QSizeF m_size;
     int m_id;
-
+    bool m_isHighlighted = false;
     // Для перетаскивания
     QPointF m_dragStartPos;
     bool m_isDragging;

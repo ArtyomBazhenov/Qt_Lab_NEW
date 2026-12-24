@@ -1,4 +1,4 @@
-#pragma execution_character_set("utf-8")
+п»ї#pragma execution_character_set("utf-8")
 #include "MainWindow.h"
 #include "ui_MainWindow.h"
 #include "ShapeItem.h"
@@ -12,6 +12,11 @@
 #include <QMenu>
 #include <QAction>
 #include <QCursor>
+#include <QTabWidget>
+#include <QTableView>
+#include <QSqlTableModel>
+#include <QHeaderView>
+#include <QMessageBox>
 
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent)
@@ -22,41 +27,41 @@ MainWindow::MainWindow(QWidget* parent)
 
     m_connectMode = false;
     m_firstSelectedId = -1;
-    // Передаём this как parent — QObject сам удалит m_db при уничтожении MainWindow.
-    // Файл shapes.sqlite создастся в рабочей директории
+    // РџРµСЂРµРґР°С‘Рј this РєР°Рє parent вЂ” QObject СЃР°Рј СѓРґР°Р»РёС‚ m_db РїСЂРё СѓРЅРёС‡С‚РѕР¶РµРЅРёРё MainWindow.
+    // Р¤Р°Р№Р» shapes.sqlite СЃРѕР·РґР°СЃС‚СЃСЏ РІ СЂР°Р±РѕС‡РµР№ РґРёСЂРµРєС‚РѕСЂРёРё
     m_db = new DatabaseManager("shapes.sqlite", this);
 
-    // Проверяем, что БД открылась
+    // РџСЂРѕРІРµСЂСЏРµРј, С‡С‚Рѕ Р‘Р” РѕС‚РєСЂС‹Р»Р°СЃСЊ
     if (!m_db->isConnected()) {
         qCritical() << "Failed to connect to database!";
-        // Не выходим из программы, но показываем предупреждение
+        // РќРµ РІС‹С…РѕРґРёРј РёР· РїСЂРѕРіСЂР°РјРјС‹, РЅРѕ РїРѕРєР°Р·С‹РІР°РµРј РїСЂРµРґСѓРїСЂРµР¶РґРµРЅРёРµ
     }
 
     setWindowTitle("Rostelekom - Lab");
     resize(1000, 700);
 
-    // Сцена = "мир" с фигурами
+    // РЎС†РµРЅР° = "РјРёСЂ" СЃ С„РёРіСѓСЂР°РјРё
     scene = new QGraphicsScene(this);
-    // Вид = "окно" на сцену
+    // Р’РёРґ = "РѕРєРЅРѕ" РЅР° СЃС†РµРЅСѓ
     view = new QGraphicsView(scene, this);
     view->setRenderHint(QPainter::Antialiasing);
 
-    // Панель кнопок слева
+    // РџР°РЅРµР»СЊ РєРЅРѕРїРѕРє СЃР»РµРІР°
     QWidget* buttonPanel = new QWidget(this);
     QVBoxLayout* btnLayout = new QVBoxLayout(buttonPanel);
 
     QPushButton* btnRect = new QPushButton("Rectangle", buttonPanel);
     QPushButton* btnEllipse = new QPushButton("Ellipse", buttonPanel);
     QPushButton* btnPolygon = new QPushButton("Polygon", buttonPanel);
-    QPushButton* btnConnect = new QPushButton("Соединить", buttonPanel);
+    QPushButton* btnConnect = new QPushButton("РЎРѕРµРґРёРЅРёС‚СЊ", buttonPanel);
     btnConnect->setCheckable(true);
 
     btnLayout->addWidget(btnRect);
     btnLayout->addWidget(btnEllipse);
     btnLayout->addWidget(btnPolygon);
     btnLayout->addWidget(btnConnect);
-    // Синтаксис connect(источник_сигнала, сигнал, получатель, слот).
-// Когда пользователь кликнет на btnRect, Qt автоматически вызовет
+    // РЎРёРЅС‚Р°РєСЃРёСЃ connect(РёСЃС‚РѕС‡РЅРёРє_СЃРёРіРЅР°Р»Р°, СЃРёРіРЅР°Р», РїРѕР»СѓС‡Р°С‚РµР»СЊ, СЃР»РѕС‚).
+// РљРѕРіРґР° РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ РєР»РёРєРЅРµС‚ РЅР° btnRect, Qt Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё РІС‹Р·РѕРІРµС‚
 // this->addRectangle().
     connect(btnRect, &QPushButton::clicked, this, &MainWindow::addRectangle);
     connect(btnEllipse, &QPushButton::clicked, this, &MainWindow::addEllipse);
@@ -65,14 +70,78 @@ MainWindow::MainWindow(QWidget* parent)
 
     btnLayout->addStretch();
 
-    // Собираем всё в центральный виджет
-    QWidget* central = new QWidget(this);
-    QHBoxLayout* mainLayout = new QHBoxLayout(central);
-    mainLayout->addWidget(buttonPanel, 1);
-    mainLayout->addWidget(view, 4);
-    setCentralWidget(central);
-    // Если в БД уже есть сохранённые фигуры (например, от предыдущего запуска),
-// восстанавливаем их на сцене.
+    // РСЃРїРѕР»СЊР·СѓРµРј QTabWidget РІРјРµСЃС‚Рѕ РїСЂРѕСЃС‚РѕРіРѕ layout
+    // РџРµСЂРІР°СЏ РІРєР»Р°РґРєР° вЂ” РіСЂР°С„РёС‡РµСЃРєР°СЏ СЃС†РµРЅР° (С‚Рѕ, С‡С‚Рѕ СѓР¶Рµ РµСЃС‚СЊ)
+    // Р’С‚РѕСЂР°СЏ РІРєР»Р°РґРєР° вЂ” С‚Р°Р±Р»РёС†Р° СЃ РґР°РЅРЅС‹РјРё РёР· Р‘Р”
+
+    QWidget* graphTab = new QWidget(this);
+    QHBoxLayout* graphLayout = new QHBoxLayout(graphTab);
+    graphLayout->addWidget(buttonPanel, 1);
+    graphLayout->addWidget(view, 4);
+
+    // РЎРѕР·РґР°С‘Рј QTabWidget
+    tabWidget = new QTabWidget(this);
+    tabWidget->addTab(graphTab, "Р“СЂР°С„");
+
+    // Р’С‚РѕСЂР°СЏ РІРєР»Р°РґРєР° вЂ” С‚Р°Р±Р»РёС†Р°
+    QWidget* tableTab = new QWidget(this);
+    QVBoxLayout* tableLayout = new QVBoxLayout(tableTab);
+
+    // РљРЅРѕРїРєРё С„РёР»СЊС‚СЂР°С†РёРё
+    QWidget* filterPanel = new QWidget(tableTab);
+    QHBoxLayout* filterLayout = new QHBoxLayout(filterPanel);
+
+    btnRefreshTable = new QPushButton("РћР±РЅРѕРІРёС‚СЊ", filterPanel);
+    btnFilterAll = new QPushButton("Р’СЃРµ", filterPanel);
+    btnFilterRect = new QPushButton("РџСЂСЏРјРѕСѓРіРѕР»СЊРЅРёРєРё", filterPanel);
+    btnFilterEllipse = new QPushButton("Р­Р»Р»РёРїСЃС‹", filterPanel);
+    btnFilterPolygon = new QPushButton("РњРЅРѕРіРѕСѓРіРѕР»СЊРЅРёРєРё", filterPanel);
+
+    filterLayout->addWidget(btnRefreshTable);
+    filterLayout->addWidget(btnFilterAll);
+    filterLayout->addWidget(btnFilterRect);
+    filterLayout->addWidget(btnFilterEllipse);
+    filterLayout->addWidget(btnFilterPolygon);
+    filterLayout->addStretch();
+
+    // РЎР°РјР° С‚Р°Р±Р»РёС†Р°
+    tableView = new QTableView(tableTab);
+    tableView->setSelectionBehavior(QAbstractItemView::SelectRows);
+    tableView->setSelectionMode(QAbstractItemView::SingleSelection);
+    tableView->setAlternatingRowColors(true);
+    tableView->setSortingEnabled(true);
+
+    tableLayout->addWidget(filterPanel);
+    tableLayout->addWidget(tableView);
+
+    tabWidget->addTab(tableTab, "РўР°Р±Р»РёС†Р°");
+
+    setCentralWidget(tabWidget);
+
+    // РќР°СЃС‚СЂР°РёРІР°РµРј С‚Р°Р±Р»РёС†Сѓ
+    setupTableView();
+
+    // РџРѕРґРєР»СЋС‡Р°РµРј СЃРёРіРЅР°Р»С‹ РєРЅРѕРїРѕРє
+    connect(btnRefreshTable, &QPushButton::clicked, this, [this]() {
+        tableModel->select();
+        });
+    connect(btnFilterAll, &QPushButton::clicked, this, [this]() {
+        applyFilter(-1);
+        });
+    connect(btnFilterRect, &QPushButton::clicked, this, [this]() {
+        applyFilter(0);
+        });
+    connect(btnFilterEllipse, &QPushButton::clicked, this, [this]() {
+        applyFilter(1);
+        });
+    connect(btnFilterPolygon, &QPushButton::clicked, this, [this]() {
+        applyFilter(2);
+        });
+
+    // Р”РІРѕР№РЅРѕР№ РєР»РёРє РїРѕ СЃС‚СЂРѕРєРµ С‚Р°Р±Р»РёС†С‹ в†’ РїРѕРґСЃРІРµС‚РёС‚СЊ С„РёРіСѓСЂСѓ РЅР° СЃС†РµРЅРµ
+    connect(tableView, &QTableView::doubleClicked, this, &MainWindow::onTableDoubleClicked);
+    // Р•СЃР»Рё РІ Р‘Р” СѓР¶Рµ РµСЃС‚СЊ СЃРѕС…СЂР°РЅС‘РЅРЅС‹Рµ С„РёРіСѓСЂС‹ (РЅР°РїСЂРёРјРµСЂ, РѕС‚ РїСЂРµРґС‹РґСѓС‰РµРіРѕ Р·Р°РїСѓСЃРєР°),
+// РІРѕСЃСЃС‚Р°РЅР°РІР»РёРІР°РµРј РёС… РЅР° СЃС†РµРЅРµ.
 
     QList<DatabaseManager::ShapeData> savedShapes = m_db->loadShapes();
     for (const auto& data : savedShapes) {
@@ -82,10 +151,10 @@ MainWindow::MainWindow(QWidget* parent)
         shape->setShapeId(data.id);
         scene->addItem(shape);
 
-        // Регистрируем фигуру в карте 
+        // Р РµРіРёСЃС‚СЂРёСЂСѓРµРј С„РёРіСѓСЂСѓ РІ РєР°СЂС‚Рµ 
         m_shapes[data.id] = shape;
 
-        // Подключаем сигналы для загруженной фигуры 
+        // РџРѕРґРєР»СЋС‡Р°РµРј СЃРёРіРЅР°Р»С‹ РґР»СЏ Р·Р°РіСЂСѓР¶РµРЅРЅРѕР№ С„РёРіСѓСЂС‹ 
         connect(shape, &ShapeItem::clicked, this, &MainWindow::onShapeClicked);
         connect(shape, &ShapeItem::positionChanged, this, [this, shape](int id, qreal x, qreal y) {
             m_db->updateShapePosition(shape->shapeId(), x, y);
@@ -108,52 +177,53 @@ MainWindow::~MainWindow()
     delete ui;
 }
 
-// Общий метод создания фигуры. Вызывается из трёх слотов ниже.
+// РћР±С‰РёР№ РјРµС‚РѕРґ СЃРѕР·РґР°РЅРёСЏ С„РёРіСѓСЂС‹. Р’С‹Р·С‹РІР°РµС‚СЃСЏ РёР· С‚СЂС‘С… СЃР»РѕС‚РѕРІ РЅРёР¶Рµ.
 void MainWindow::addShape(ShapeType type)
 {
-    // Вычисляем позицию новой фигуры так, чтобы они не накладывались.
-    // Каждый новый объект сдвигается на 30px вправо и вниз от предыдущего.
-    // 100 — стартовая отступ от левого-верхнего угла сцены.
-    // 30 — шаг смещения. 
+    // Р’С‹С‡РёСЃР»СЏРµРј РїРѕР·РёС†РёСЋ РЅРѕРІРѕР№ С„РёРіСѓСЂС‹ С‚Р°Рє, С‡С‚РѕР±С‹ РѕРЅРё РЅРµ РЅР°РєР»Р°РґС‹РІР°Р»РёСЃСЊ.
+    // РљР°Р¶РґС‹Р№ РЅРѕРІС‹Р№ РѕР±СЉРµРєС‚ СЃРґРІРёРіР°РµС‚СЃСЏ РЅР° 30px РІРїСЂР°РІРѕ Рё РІРЅРёР· РѕС‚ РїСЂРµРґС‹РґСѓС‰РµРіРѕ.
+    // 100 вЂ” СЃС‚Р°СЂС‚РѕРІР°СЏ РѕС‚СЃС‚СѓРї РѕС‚ Р»РµРІРѕРіРѕ-РІРµСЂС…РЅРµРіРѕ СѓРіР»Р° СЃС†РµРЅС‹.
+    // 30 вЂ” С€Р°Рі СЃРјРµС‰РµРЅРёСЏ. 
     qreal x = 100 + m_shapeCounter * 30;
     qreal y = 100 + m_shapeCounter * 30;
 
-    // Стандартный размер фигуры. 
+    // РЎС‚Р°РЅРґР°СЂС‚РЅС‹Р№ СЂР°Р·РјРµСЂ С„РёРіСѓСЂС‹. 
     QSizeF size(80, 60);
 
-    // Создаём объект
+    // РЎРѕР·РґР°С‘Рј РѕР±СЉРµРєС‚
     ShapeItem* shape = new ShapeItem(type, QPointF(x, y), size);
 
-    // Кладём фигуру на сцену. С этого момента она видна и реагирует на мышь.
+    // РљР»Р°РґС‘Рј С„РёРіСѓСЂСѓ РЅР° СЃС†РµРЅСѓ. РЎ СЌС‚РѕРіРѕ РјРѕРјРµРЅС‚Р° РѕРЅР° РІРёРґРЅР° Рё СЂРµР°РіРёСЂСѓРµС‚ РЅР° РјС‹С€СЊ.
     scene->addItem(shape);
-    //Клик по фигуре
+    //РљР»РёРє РїРѕ С„РёРіСѓСЂРµ
     connect(shape, &ShapeItem::clicked, this, &MainWindow::onShapeClicked);
-    // Правые клики по фигуре 
+    // РџСЂР°РІС‹Рµ РєР»РёРєРё РїРѕ С„РёРіСѓСЂРµ 
     connect(shape, &ShapeItem::rightClicked, this, &MainWindow::onShapeRightClicked);
-    //Подключаем сигнал positionChanged к слоту
+    //РџРѕРґРєР»СЋС‡Р°РµРј СЃРёРіРЅР°Р» positionChanged Рє СЃР»РѕС‚Сѓ
     connect(shape, &ShapeItem::positionChanged, this, [this, shape](int id, qreal x, qreal y) {
         m_db->updateShapePosition(shape->shapeId(), x, y);
         updateConnectionLines();
         });
 
-    // Вызываем метод insertShape, который вставит запись в таблицу shapes
-    // и вернёт автоматически сгенерированный ID.
+    // Р’С‹Р·С‹РІР°РµРј РјРµС‚РѕРґ insertShape, РєРѕС‚РѕСЂС‹Р№ РІСЃС‚Р°РІРёС‚ Р·Р°РїРёСЃСЊ РІ С‚Р°Р±Р»РёС†Сѓ shapes
+    // Рё РІРµСЂРЅС‘С‚ Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё СЃРіРµРЅРµСЂРёСЂРѕРІР°РЅРЅС‹Р№ ID.
     int shapeId = m_db->insertShape(type, x, y);
 
-    // Сохраняем ID в объекте фигуры, чтобы потом можно было:
-    // - удалить запись из БД при удалении фигуры со сцены
-    // - обновить связи при соединении фигур
+    // РЎРѕС…СЂР°РЅСЏРµРј ID РІ РѕР±СЉРµРєС‚Рµ С„РёРіСѓСЂС‹, С‡С‚РѕР±С‹ РїРѕС‚РѕРј РјРѕР¶РЅРѕ Р±С‹Р»Рѕ:
+    // - СѓРґР°Р»РёС‚СЊ Р·Р°РїРёСЃСЊ РёР· Р‘Р” РїСЂРё СѓРґР°Р»РµРЅРёРё С„РёРіСѓСЂС‹ СЃРѕ СЃС†РµРЅС‹
+    // - РѕР±РЅРѕРІРёС‚СЊ СЃРІСЏР·Рё РїСЂРё СЃРѕРµРґРёРЅРµРЅРёРё С„РёРіСѓСЂ
     shape->setShapeId(shapeId);
-    //Запоминаем фигуру в карте по id 
+    //Р—Р°РїРѕРјРёРЅР°РµРј С„РёРіСѓСЂСѓ РІ РєР°СЂС‚Рµ РїРѕ id 
     m_shapes[shapeId] = shape;
-    // Увеличиваем счётчик — следующая фигура будет сдвинута ещё на 30px.
+    // РЈРІРµР»РёС‡РёРІР°РµРј СЃС‡С‘С‚С‡РёРє вЂ” СЃР»РµРґСѓСЋС‰Р°СЏ С„РёРіСѓСЂР° Р±СѓРґРµС‚ СЃРґРІРёРЅСѓС‚Р° РµС‰С‘ РЅР° 30px.
     m_shapeCounter++;
 
-    // Отладочный вывод в консоль. Удобно, чтобы видеть, сколько фигур создали.
+    // РћС‚Р»Р°РґРѕС‡РЅС‹Р№ РІС‹РІРѕРґ РІ РєРѕРЅСЃРѕР»СЊ. РЈРґРѕР±РЅРѕ, С‡С‚РѕР±С‹ РІРёРґРµС‚СЊ, СЃРєРѕР»СЊРєРѕ С„РёРіСѓСЂ СЃРѕР·РґР°Р»Рё.
     qDebug() << "Added shape #" << m_shapeCounter << "type:" << static_cast<int>(type);
+    tableModel->select();
 }
 
-// Три тонких обёртки — каждая вызывает addShape с нужным типом.
+// РўСЂРё С‚РѕРЅРєРёС… РѕР±С‘СЂС‚РєРё вЂ” РєР°Р¶РґР°СЏ РІС‹Р·С‹РІР°РµС‚ addShape СЃ РЅСѓР¶РЅС‹Рј С‚РёРїРѕРј.
 void MainWindow::addRectangle()
 {
     addShape(ShapeType::Rectangle);
@@ -170,70 +240,70 @@ void MainWindow::addPolygon()
 }
 
 
-//==============СВЯЗИ==============//
-//Включение/выключение режима соединения 
+//==============РЎР’РЇР—Р==============//
+//Р’РєР»СЋС‡РµРЅРёРµ/РІС‹РєР»СЋС‡РµРЅРёРµ СЂРµР¶РёРјР° СЃРѕРµРґРёРЅРµРЅРёСЏ 
 void MainWindow::toggleConnectMode()
 {
-    // Считываем состояние кнопки напрямую (без параметра сигнала)
+    // РЎС‡РёС‚С‹РІР°РµРј СЃРѕСЃС‚РѕСЏРЅРёРµ РєРЅРѕРїРєРё РЅР°РїСЂСЏРјСѓСЋ (Р±РµР· РїР°СЂР°РјРµС‚СЂР° СЃРёРіРЅР°Р»Р°)
     m_connectMode = !m_connectMode;
 
-    // Сбрасываем выбор, если пользователь вышел из режима на середине
+    // РЎР±СЂР°СЃС‹РІР°РµРј РІС‹Р±РѕСЂ, РµСЃР»Рё РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ РІС‹С€РµР» РёР· СЂРµР¶РёРјР° РЅР° СЃРµСЂРµРґРёРЅРµ
     if (!m_connectMode) {
         m_firstSelectedId = -1;
         statusBar()->clearMessage();
     }
     else {
-        statusBar()->showMessage("Режим соединения: кликните по первой фигуре");
+        statusBar()->showMessage("Р РµР¶РёРј СЃРѕРµРґРёРЅРµРЅРёСЏ: РєР»РёРєРЅРёС‚Рµ РїРѕ РїРµСЂРІРѕР№ С„РёРіСѓСЂРµ");
     }
 }
 
-// Обработка клика по фигуре 
+// РћР±СЂР°Р±РѕС‚РєР° РєР»РёРєР° РїРѕ С„РёРіСѓСЂРµ 
 void MainWindow::onShapeClicked(int id)
 {
-    // В обычном режиме клики по фигурам ничего не делают
+    // Р’ РѕР±С‹С‡РЅРѕРј СЂРµР¶РёРјРµ РєР»РёРєРё РїРѕ С„РёРіСѓСЂР°Рј РЅРёС‡РµРіРѕ РЅРµ РґРµР»Р°СЋС‚
     if (!m_connectMode) return;
 
-    // Фигура ещё не сохранена в БД (id = -1) — не с чем соединять
+    // Р¤РёРіСѓСЂР° РµС‰С‘ РЅРµ СЃРѕС…СЂР°РЅРµРЅР° РІ Р‘Р” (id = -1) вЂ” РЅРµ СЃ С‡РµРј СЃРѕРµРґРёРЅСЏС‚СЊ
     if (id == -1) {
         qWarning() << "Shape not saved to DB yet, cannot connect";
         return;
     }
 
     if (m_firstSelectedId == -1) {
-        // Первая фигура выбрана — запоминаем и просим вторую
+        // РџРµСЂРІР°СЏ С„РёРіСѓСЂР° РІС‹Р±СЂР°РЅР° вЂ” Р·Р°РїРѕРјРёРЅР°РµРј Рё РїСЂРѕСЃРёРј РІС‚РѕСЂСѓСЋ
         m_firstSelectedId = id;
         statusBar()->showMessage(
-            QString("Выбрана фигура %1. Кликните по второй для соединения.").arg(id));
+            QString("Р’С‹Р±СЂР°РЅР° С„РёРіСѓСЂР° %1. РљР»РёРєРЅРёС‚Рµ РїРѕ РІС‚РѕСЂРѕР№ РґР»СЏ СЃРѕРµРґРёРЅРµРЅРёСЏ.").arg(id));
     }
     else {
-        // Вторая фигура — пробуем соединить
+        // Р’С‚РѕСЂР°СЏ С„РёРіСѓСЂР° вЂ” РїСЂРѕР±СѓРµРј СЃРѕРµРґРёРЅРёС‚СЊ
         int id1 = m_firstSelectedId;
         int id2 = id;
 
-        // Нельзя соединить фигуру саму с собой
+        // РќРµР»СЊР·СЏ СЃРѕРµРґРёРЅРёС‚СЊ С„РёРіСѓСЂСѓ СЃР°РјСѓ СЃ СЃРѕР±РѕР№
         if (id1 == id2) {
-            statusBar()->showMessage("Нельзя соединить фигуру с самой собой!");
+            statusBar()->showMessage("РќРµР»СЊР·СЏ СЃРѕРµРґРёРЅРёС‚СЊ С„РёРіСѓСЂСѓ СЃ СЃР°РјРѕР№ СЃРѕР±РѕР№!");
             return;
         }
 
-        // Проверяем, что связь не существует (иначе дубликат)
+        // РџСЂРѕРІРµСЂСЏРµРј, С‡С‚Рѕ СЃРІСЏР·СЊ РЅРµ СЃСѓС‰РµСЃС‚РІСѓРµС‚ (РёРЅР°С‡Рµ РґСѓР±Р»РёРєР°С‚)
         if (connectionExists(id1, id2)) {
-            statusBar()->showMessage("Такая связь уже существует!");
+            statusBar()->showMessage("РўР°РєР°СЏ СЃРІСЏР·СЊ СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚!");
         }
         else {
             connectShapes(id1, id2);
         }
 
-        // Сбрасываем выбор — готовы к следующей паре
+        // РЎР±СЂР°СЃС‹РІР°РµРј РІС‹Р±РѕСЂ вЂ” РіРѕС‚РѕРІС‹ Рє СЃР»РµРґСѓСЋС‰РµР№ РїР°СЂРµ
         m_firstSelectedId = -1;
-        statusBar()->showMessage("Связь создана! Выберите следующую пару.");
+        statusBar()->showMessage("РЎРІСЏР·СЊ СЃРѕР·РґР°РЅР°! Р’С‹Р±РµСЂРёС‚Рµ СЃР»РµРґСѓСЋС‰СѓСЋ РїР°СЂСѓ.");
     }
 }
 
-// Проверка существования связи 
+// РџСЂРѕРІРµСЂРєР° СЃСѓС‰РµСЃС‚РІРѕРІР°РЅРёСЏ СЃРІСЏР·Рё 
 bool MainWindow::connectionExists(int id1, int id2)
 {
-    // Связь двусторонняя, поэтому проверяем оба порядка: (id1,id2) и (id2,id1)
+    // РЎРІСЏР·СЊ РґРІСѓСЃС‚РѕСЂРѕРЅРЅСЏСЏ, РїРѕСЌС‚РѕРјСѓ РїСЂРѕРІРµСЂСЏРµРј РѕР±Р° РїРѕСЂСЏРґРєР°: (id1,id2) Рё (id2,id1)
     for (const auto& conn : m_connections) {
         if ((conn.from == id1 && conn.to == id2) ||
             (conn.from == id2 && conn.to == id1)) {
@@ -243,33 +313,33 @@ bool MainWindow::connectionExists(int id1, int id2)
     return false;
 }
 
-// Создание связи (линия + БД) 
+// РЎРѕР·РґР°РЅРёРµ СЃРІСЏР·Рё (Р»РёРЅРёСЏ + Р‘Р”) 
 void MainWindow::connectShapes(int id1, int id2)
 {
-    // Ищем объекты фигур по id, чтобы получить их центры
+    // РС‰РµРј РѕР±СЉРµРєС‚С‹ С„РёРіСѓСЂ РїРѕ id, С‡С‚РѕР±С‹ РїРѕР»СѓС‡РёС‚СЊ РёС… С†РµРЅС‚СЂС‹
     if (!m_shapes.contains(id1) || !m_shapes.contains(id2)) {
         qWarning() << "Shape not found in map, cannot connect";
         return;
     }
 
-    // Создаём линию на сцене. Координаты пока нулевые —
-    // сразу пересчитаем через updateConnectionLines()
+    // РЎРѕР·РґР°С‘Рј Р»РёРЅРёСЋ РЅР° СЃС†РµРЅРµ. РљРѕРѕСЂРґРёРЅР°С‚С‹ РїРѕРєР° РЅСѓР»РµРІС‹Рµ вЂ”
+    // СЃСЂР°Р·Сѓ РїРµСЂРµСЃС‡РёС‚Р°РµРј С‡РµСЂРµР· updateConnectionLines()
     QGraphicsLineItem* line = new QGraphicsLineItem();
     line->setPen(QPen(Qt::darkBlue, 2, Qt::SolidLine));
     scene->addItem(line);
 
-    // Запоминаем связь в памяти
+    // Р—Р°РїРѕРјРёРЅР°РµРј СЃРІСЏР·СЊ РІ РїР°РјСЏС‚Рё
     Connection conn;
     conn.from = id1;
     conn.to = id2;
     conn.line = line;
     m_connections.append(conn);
 
-    // Перерисовываем все линии (в т.ч. новую)
+    // РџРµСЂРµСЂРёСЃРѕРІС‹РІР°РµРј РІСЃРµ Р»РёРЅРёРё (РІ С‚.С‡. РЅРѕРІСѓСЋ)
     updateConnectionLines();
 
-    // Сохраняем в БД для ОБЕИХ фигур (связь двусторонняя)
-    // Собираем актуальные списки связей из m_connections
+    // РЎРѕС…СЂР°РЅСЏРµРј РІ Р‘Р” РґР»СЏ РћР‘Р•РРҐ С„РёРіСѓСЂ (СЃРІСЏР·СЊ РґРІСѓСЃС‚РѕСЂРѕРЅРЅСЏСЏ)
+    // РЎРѕР±РёСЂР°РµРј Р°РєС‚СѓР°Р»СЊРЅС‹Рµ СЃРїРёСЃРєРё СЃРІСЏР·РµР№ РёР· m_connections
     QList<int> conn1, conn2;
     for (const auto& c : m_connections) {
         if (c.from == id1) conn1.append(c.to);
@@ -281,44 +351,45 @@ void MainWindow::connectShapes(int id1, int id2)
     m_db->updateConnections(id2, conn2);
 
     qDebug() << "Connected shapes" << id1 << "<->" << id2;
+    tableModel->select();
 }
 
-// Пересчёт координат всех линий 
-// Вызывается при каждом движении любой фигуры.
+// РџРµСЂРµСЃС‡С‘С‚ РєРѕРѕСЂРґРёРЅР°С‚ РІСЃРµС… Р»РёРЅРёР№ 
+// Р’С‹Р·С‹РІР°РµС‚СЃСЏ РїСЂРё РєР°Р¶РґРѕРј РґРІРёР¶РµРЅРёРё Р»СЋР±РѕР№ С„РёРіСѓСЂС‹.
 void MainWindow::updateConnectionLines()
 {
     for (const auto& conn : m_connections) {
-        // Находим обе фигуры
+        // РќР°С…РѕРґРёРј РѕР±Рµ С„РёРіСѓСЂС‹
         ShapeItem* s1 = m_shapes.value(conn.from, nullptr);
         ShapeItem* s2 = m_shapes.value(conn.to, nullptr);
-        if (!s1 || !s2) continue;   // фигура могла быть удалена
+        if (!s1 || !s2) continue;   // С„РёРіСѓСЂР° РјРѕРіР»Р° Р±С‹С‚СЊ СѓРґР°Р»РµРЅР°
 
-        // Линия идёт от центра к центру
+        // Р›РёРЅРёСЏ РёРґС‘С‚ РѕС‚ С†РµРЅС‚СЂР° Рє С†РµРЅС‚СЂСѓ
         QPointF p1 = s1->center();
         QPointF p2 = s2->center();
         conn.line->setLine(p1.x(), p1.y(), p2.x(), p2.y());
     }
 }
 
-// Восстановление линий связей из БД при старте 
+// Р’РѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ Р»РёРЅРёР№ СЃРІСЏР·РµР№ РёР· Р‘Р” РїСЂРё СЃС‚Р°СЂС‚Рµ 
 void MainWindow::restoreConnections()
 {
-    // Читаем все фигуры из БД (там уже есть поле connections)
+    // Р§РёС‚Р°РµРј РІСЃРµ С„РёРіСѓСЂС‹ РёР· Р‘Р” (С‚Р°Рј СѓР¶Рµ РµСЃС‚СЊ РїРѕР»Рµ connections)
     QList<DatabaseManager::ShapeData> savedShapes = m_db->loadShapes();
 
-    // Используем QSet-подобную проверку через connectionExists,
-    // чтобы не создать дубликат линии (связь хранится у обеих фигур!)
+    // РСЃРїРѕР»СЊР·СѓРµРј QSet-РїРѕРґРѕР±РЅСѓСЋ РїСЂРѕРІРµСЂРєСѓ С‡РµСЂРµР· connectionExists,
+    // С‡С‚РѕР±С‹ РЅРµ СЃРѕР·РґР°С‚СЊ РґСѓР±Р»РёРєР°С‚ Р»РёРЅРёРё (СЃРІСЏР·СЊ С…СЂР°РЅРёС‚СЃСЏ Сѓ РѕР±РµРёС… С„РёРіСѓСЂ!)
     for (const auto& data : savedShapes) {
         for (int connectedId : data.connections) {
-            // Пропускаем, если линия уже нарисована (мы её увидели
-            // со стороны второй фигуры)
+            // РџСЂРѕРїСѓСЃРєР°РµРј, РµСЃР»Рё Р»РёРЅРёСЏ СѓР¶Рµ РЅР°СЂРёСЃРѕРІР°РЅР° (РјС‹ РµС‘ СѓРІРёРґРµР»Рё
+            // СЃРѕ СЃС‚РѕСЂРѕРЅС‹ РІС‚РѕСЂРѕР№ С„РёРіСѓСЂС‹)
             if (connectionExists(data.id, connectedId)) continue;
 
-            // Проверяем, что обе фигуры реально есть на сцене
+            // РџСЂРѕРІРµСЂСЏРµРј, С‡С‚Рѕ РѕР±Рµ С„РёРіСѓСЂС‹ СЂРµР°Р»СЊРЅРѕ РµСЃС‚СЊ РЅР° СЃС†РµРЅРµ
             if (!m_shapes.contains(data.id) || !m_shapes.contains(connectedId)) continue;
 
-            // Создаём линию так же, как в connectShapes, но БЕЗ записи в БД
-            // (она уже там есть — мы просто восстанавливаем визуал)
+            // РЎРѕР·РґР°С‘Рј Р»РёРЅРёСЋ С‚Р°Рє Р¶Рµ, РєР°Рє РІ connectShapes, РЅРѕ Р‘Р•Р— Р·Р°РїРёСЃРё РІ Р‘Р”
+            // (РѕРЅР° СѓР¶Рµ С‚Р°Рј РµСЃС‚СЊ вЂ” РјС‹ РїСЂРѕСЃС‚Рѕ РІРѕСЃСЃС‚Р°РЅР°РІР»РёРІР°РµРј РІРёР·СѓР°Р»)
             QGraphicsLineItem* line = new QGraphicsLineItem();
             line->setPen(QPen(Qt::darkBlue, 2, Qt::SolidLine));
             scene->addItem(line);
@@ -331,12 +402,12 @@ void MainWindow::restoreConnections()
         }
     }
 
-    // Расставляем все восстановленные линии по центрам фигур
+    // Р Р°СЃСЃС‚Р°РІР»СЏРµРј РІСЃРµ РІРѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРЅС‹Рµ Р»РёРЅРёРё РїРѕ С†РµРЅС‚СЂР°Рј С„РёРіСѓСЂ
     updateConnectionLines();
     qDebug() << "Restored" << m_connections.size() << "connections";
 }
 
-// Обработка правого клика по фигуре 
+// РћР±СЂР°Р±РѕС‚РєР° РїСЂР°РІРѕРіРѕ РєР»РёРєР° РїРѕ С„РёРіСѓСЂРµ 
 void MainWindow::onShapeRightClicked(int id)
 {
     if (id == -1) {
@@ -349,82 +420,182 @@ void MainWindow::onShapeRightClicked(int id)
     }
 
     QMenu menu;
-    QAction* deleteAction = menu.addAction("Удалить фигуру");
+    QAction* deleteAction = menu.addAction("РЈРґР°Р»РёС‚СЊ С„РёРіСѓСЂСѓ");
     QAction* selected = menu.exec(QCursor::pos());
 
     if (selected == deleteAction) {
-        // === ФИКС use-after-free ===
-        // НЕ удаляем синхронно! menu.exec() блокирующий, и после его
-        // возврата управление вернётся в mousePressEvent() того самого
-        // ShapeItem, который мы удалим. Удаление сейчас = падение.
-        // QTimer::singleShot(0, ...) откладывает вызов на следующий цикл
-        // событий, когда стек mousePressEvent уже очищен.
+        // === Р¤РРљРЎ use-after-free ===
+        // РќР• СѓРґР°Р»СЏРµРј СЃРёРЅС…СЂРѕРЅРЅРѕ! menu.exec() Р±Р»РѕРєРёСЂСѓСЋС‰РёР№, Рё РїРѕСЃР»Рµ РµРіРѕ
+        // РІРѕР·РІСЂР°С‚Р° СѓРїСЂР°РІР»РµРЅРёРµ РІРµСЂРЅС‘С‚СЃСЏ РІ mousePressEvent() С‚РѕРіРѕ СЃР°РјРѕРіРѕ
+        // ShapeItem, РєРѕС‚РѕСЂС‹Р№ РјС‹ СѓРґР°Р»РёРј. РЈРґР°Р»РµРЅРёРµ СЃРµР№С‡Р°СЃ = РїР°РґРµРЅРёРµ.
+        // QTimer::singleShot(0, ...) РѕС‚РєР»Р°РґС‹РІР°РµС‚ РІС‹Р·РѕРІ РЅР° СЃР»РµРґСѓСЋС‰РёР№ С†РёРєР»
+        // СЃРѕР±С‹С‚РёР№, РєРѕРіРґР° СЃС‚РµРє mousePressEvent СѓР¶Рµ РѕС‡РёС‰РµРЅ.
         QTimer::singleShot(0, this, [this, id]() {
             deleteShapeWithConnections(id);
             });
     }
 }
-//Каскадное удаление фигуры и всех её связей
+//РљР°СЃРєР°РґРЅРѕРµ СѓРґР°Р»РµРЅРёРµ С„РёРіСѓСЂС‹ Рё РІСЃРµС… РµС‘ СЃРІСЏР·РµР№
 void MainWindow::deleteShapeWithConnections(int id)
 {
     qDebug() << "Deleting shape" << id << "with all connections";
 
-    // 1. Находим все связи, где участвует эта фигура
-    QList<int> connectionsToRemove;  // индексы связей в m_connections
-    QList<int> connectedShapeIds;    // id фигур, связанных с удаляемой
+    // 1. РќР°С…РѕРґРёРј РІСЃРµ СЃРІСЏР·Рё, РіРґРµ СѓС‡Р°СЃС‚РІСѓРµС‚ СЌС‚Р° С„РёРіСѓСЂР°
+    QList<int> connectionsToRemove;  // РёРЅРґРµРєСЃС‹ СЃРІСЏР·РµР№ РІ m_connections
+    QList<int> connectedShapeIds;    // id С„РёРіСѓСЂ, СЃРІСЏР·Р°РЅРЅС‹С… СЃ СѓРґР°Р»СЏРµРјРѕР№
 
     for (int i = 0; i < m_connections.size(); ++i) {
         const Connection& conn = m_connections[i];
         if (conn.from == id || conn.to == id) {
             connectionsToRemove.append(i);
 
-            // Запоминаем id второй фигуры (не удаляемой)
+            // Р—Р°РїРѕРјРёРЅР°РµРј id РІС‚РѕСЂРѕР№ С„РёРіСѓСЂС‹ (РЅРµ СѓРґР°Р»СЏРµРјРѕР№)
             int otherId = (conn.from == id) ? conn.to : conn.from;
             connectedShapeIds.append(otherId);
         }
     }
 
-    // 2. Удаляем линии связей со сцены (в обратном порядке, чтобы индексы не сдвигались)
+    // 2. РЈРґР°Р»СЏРµРј Р»РёРЅРёРё СЃРІСЏР·РµР№ СЃРѕ СЃС†РµРЅС‹ (РІ РѕР±СЂР°С‚РЅРѕРј РїРѕСЂСЏРґРєРµ, С‡С‚РѕР±С‹ РёРЅРґРµРєСЃС‹ РЅРµ СЃРґРІРёРіР°Р»РёСЃСЊ)
     for (int i = connectionsToRemove.size() - 1; i >= 0; --i) {
         int connIndex = connectionsToRemove[i];
         QGraphicsLineItem* line = m_connections[connIndex].line;
 
-        // Удаляем линию со сцены
+        // РЈРґР°Р»СЏРµРј Р»РёРЅРёСЋ СЃРѕ СЃС†РµРЅС‹
         if (line) {
             scene->removeItem(line);
             delete line;
         }
 
-        // Удаляем связь из списка
+        // РЈРґР°Р»СЏРµРј СЃРІСЏР·СЊ РёР· СЃРїРёСЃРєР°
         m_connections.removeAt(connIndex);
     }
 
-    // 3. Обновляем поле connections у связанных фигур в БД
+    // 3. РћР±РЅРѕРІР»СЏРµРј РїРѕР»Рµ connections Сѓ СЃРІСЏР·Р°РЅРЅС‹С… С„РёРіСѓСЂ РІ Р‘Р”
     for (int connectedId : connectedShapeIds) {
-        // Собираем актуальный список связей для этой фигуры
+        // РЎРѕР±РёСЂР°РµРј Р°РєС‚СѓР°Р»СЊРЅС‹Р№ СЃРїРёСЃРѕРє СЃРІСЏР·РµР№ РґР»СЏ СЌС‚РѕР№ С„РёРіСѓСЂС‹
         QList<int> currentConnections;
         for (const auto& conn : m_connections) {
             if (conn.from == connectedId) currentConnections.append(conn.to);
             if (conn.to == connectedId) currentConnections.append(conn.from);
         }
 
-        // Сохраняем обновлённый список в БД
+        // РЎРѕС…СЂР°РЅСЏРµРј РѕР±РЅРѕРІР»С‘РЅРЅС‹Р№ СЃРїРёСЃРѕРє РІ Р‘Р”
         m_db->updateConnections(connectedId, currentConnections);
     }
 
-    // 4. Удаляем саму фигуру из БД
+    // 4. РЈРґР°Р»СЏРµРј СЃР°РјСѓ С„РёРіСѓСЂСѓ РёР· Р‘Р”
     m_db->deleteShape(id);
 
-    // 5. Удаляем фигуру со сцены
+    // 5. РЈРґР°Р»СЏРµРј С„РёРіСѓСЂСѓ СЃРѕ СЃС†РµРЅС‹
     ShapeItem* shape = m_shapes.value(id, nullptr);
     if (shape) {
         scene->removeItem(shape);
         delete shape;
     }
 
-    // 6. Удаляем фигуру из карты
+    // 6. РЈРґР°Р»СЏРµРј С„РёРіСѓСЂСѓ РёР· РєР°СЂС‚С‹
     m_shapes.remove(id);
 
     qDebug() << "Shape" << id << "deleted successfully";
-    statusBar()->showMessage(QString("Фигура %1 удалена").arg(id), 3000);
+    statusBar()->showMessage(QString("Р¤РёРіСѓСЂР° %1 СѓРґР°Р»РµРЅР°").arg(id), 3000);
+    tableModel->select();
+
+}
+
+// === Р”РћР‘РђР’Р›Р•РќРћ: РЅР°СЃС‚СЂРѕР№РєР° С‚Р°Р±Р»РёС†С‹ СЃ РґР°РЅРЅС‹РјРё РёР· Р‘Р” ===
+void MainWindow::setupTableView()
+{
+    // РЎРѕР·РґР°С‘Рј РјРѕРґРµР»СЊ, СЃРІСЏР·Р°РЅРЅСѓСЋ СЃ С‚Р°Р±Р»РёС†РµР№ shapes РІ Р‘Р”
+    tableModel = new QSqlTableModel(this, m_db->getDatabase());
+    tableModel->setTable("shapes");
+
+    // РќР°СЃС‚СЂР°РёРІР°РµРј Р·Р°РіРѕР»РѕРІРєРё СЃС‚РѕР»Р±С†РѕРІ РЅР° СЂСѓСЃСЃРєРѕРј
+    tableModel->setHeaderData(0, Qt::Horizontal, "ID");
+    tableModel->setHeaderData(1, Qt::Horizontal, "РўРёРї");
+    tableModel->setHeaderData(2, Qt::Horizontal, "РЎРІСЏР·Рё");
+    tableModel->setHeaderData(3, Qt::Horizontal, "РљРѕР»РёС‡РµСЃС‚РІРѕ");
+    tableModel->setHeaderData(4, Qt::Horizontal, "X");
+    tableModel->setHeaderData(5, Qt::Horizontal, "Y");
+
+    // Р—Р°РіСЂСѓР¶Р°РµРј РґР°РЅРЅС‹Рµ
+    tableModel->select();
+
+    // РџСЂРёРІСЏР·С‹РІР°РµРј РјРѕРґРµР»СЊ Рє РїСЂРµРґСЃС‚Р°РІР»РµРЅРёСЋ
+    tableView->setModel(tableModel);
+    tableView->setEditTriggers(QAbstractItemView::NoEditTriggers); //РЅРµ СЂР°РґР°РєС‚РёСЂСѓРµРј
+    // РќР°СЃС‚СЂР°РёРІР°РµРј С€РёСЂРёРЅСѓ СЃС‚РѕР»Р±С†РѕРІ
+    tableView->setColumnWidth(0, 50);   // ID
+    tableView->setColumnWidth(1, 100);  // РўРёРї
+    tableView->setColumnWidth(2, 150);  // РЎРІСЏР·Рё
+    tableView->setColumnWidth(3, 80);   // РљРѕР»РёС‡РµСЃС‚РІРѕ
+    tableView->setColumnWidth(4, 80);   // X
+    tableView->setColumnWidth(5, 80);   // Y
+
+    // РЎРєСЂС‹РІР°РµРј РІРµСЂС‚РёРєР°Р»СЊРЅС‹Р№ Р·Р°РіРѕР»РѕРІРѕРє (РЅРѕРјРµСЂР° СЃС‚СЂРѕРє)
+    tableView->verticalHeader()->setVisible(false);
+
+    // Р Р°СЃС‚СЏРіРёРІР°РµРј РїРѕСЃР»РµРґРЅРёР№ СЃС‚РѕР»Р±РµС†
+    tableView->horizontalHeader()->setStretchLastSection(true);
+}
+
+void MainWindow::applyFilter(int type)
+{
+    // РЎР±СЂР°СЃС‹РІР°РµРј С„РёР»СЊС‚СЂ
+    tableModel->setFilter("");
+
+    if (type >= 0) {
+        // РЈСЃС‚Р°РЅР°РІР»РёРІР°РµРј С„РёР»СЊС‚СЂ: WHERE type = X
+        tableModel->setFilter(QString("type = %1").arg(type));
+    }
+
+    // РџРµСЂРµР·Р°РіСЂСѓР¶Р°РµРј РґР°РЅРЅС‹Рµ
+    tableModel->select();
+
+    // РџРѕРєР°Р·С‹РІР°РµРј СЃРѕРѕР±С‰РµРЅРёРµ РІ СЃС‚Р°С‚СѓСЃ-Р±Р°СЂРµ
+    QString filterName;
+    switch (type) {
+    case 0: filterName = "РџСЂСЏРјРѕСѓРіРѕР»СЊРЅРёРєРё"; break;
+    case 1: filterName = "Р­Р»Р»РёРїСЃС‹"; break;
+    case 2: filterName = "РњРЅРѕРіРѕСѓРіРѕР»СЊРЅРёРєРё"; break;
+    default: filterName = "Р’СЃРµ С„РёРіСѓСЂС‹"; break;
+    }
+    statusBar()->showMessage(QString("Р¤РёР»СЊС‚СЂ: %1 (%2 Р·Р°РїРёСЃРµР№)").arg(filterName).arg(tableModel->rowCount()), 3000);
+}
+
+// РћР±СЂР°Р±РѕС‚РєР° РґРІРѕР№РЅРѕРіРѕ РєР»РёРєР° РїРѕ СЃС‚СЂРѕРєРµ С‚Р°Р±Р»РёС†С‹ 
+// Р›РѕРіРёРєР°: С‡РёС‚Р°РµРј ID С„РёРіСѓСЂС‹ РёР· РїРµСЂРІРѕР№ РєРѕР»РѕРЅРєРё -> РїРµСЂРµРєР»СЋС‡Р°РµРјСЃСЏ РЅР° РІРєР»Р°РґРєСѓ
+// "Р“СЂР°С„" -> С†РµРЅС‚СЂРёСЂСѓРµРј РєР°РјРµСЂСѓ РЅР° С„РёРіСѓСЂРµ -> РїРѕРґСЃРІРµС‡РёРІР°РµРј РµС‘ РЅР° 2 СЃРµРєСѓРЅРґС‹.
+void MainWindow::onTableDoubleClicked(const QModelIndex& index)
+{
+    // РџРµСЂРІР°СЏ РєРѕР»РѕРЅРєР° С‚Р°Р±Р»РёС†С‹ вЂ” СЌС‚Рѕ id С„РёРіСѓСЂС‹
+    int shapeId = tableModel->data(tableModel->index(index.row(), 0)).toInt();
+
+    // Р¤РёРіСѓСЂР° РјРѕРіР»Р° Р±С‹С‚СЊ СѓРґР°Р»РµРЅР°, Р° С‚Р°Р±Р»РёС†Р° РµС‰С‘ РЅРµ РѕР±РЅРѕРІР»РµРЅР° вЂ” РїСЂРѕРІРµСЂСЏРµРј
+    if (!m_shapes.contains(shapeId)) {
+        statusBar()->showMessage(QString("Р¤РёРіСѓСЂР° %1 РЅРµ РЅР°Р№РґРµРЅР° вЂ” РѕР±РЅРѕРІРёС‚Рµ С‚Р°Р±Р»РёС†Сѓ").arg(shapeId), 3000);
+        return;
+    }
+
+    ShapeItem* shape = m_shapes[shapeId];
+
+    // РџРµСЂРµРєР»СЋС‡Р°РµРјСЃСЏ РЅР° РІРєР»Р°РґРєСѓ СЃ РіСЂР°С„РёРєРѕР№ вЂ” РёРЅР°С‡Рµ С†РµРЅС‚СЂРѕРІРєР° РЅРµ РІРёРґРЅР°
+    tabWidget->setCurrentIndex(0);
+
+    // centerOn() СЃРґРІРёРіР°РµС‚ СЃС†РµРЅСѓ С‚Р°Рє, С‡С‚РѕР±С‹ СѓРєР°Р·Р°РЅРЅР°СЏ С‚РѕС‡РєР° РѕРєР°Р·Р°Р»Р°СЃСЊ
+    // РІ С†РµРЅС‚СЂРµ РѕРєРЅР° view. Р•СЃР»Рё С„РёРіСѓСЂР° Рё С‚Р°Рє РІРёРґРЅР° вЂ” РїРѕС‡С‚Рё РЅРёС‡РµРіРѕ РЅРµ
+    // РёР·РјРµРЅРёС‚СЃСЏ, РµСЃР»Рё РѕРЅР° Р·Р° РїСЂРµРґРµР»Р°РјРё СЌРєСЂР°РЅР° вЂ” РїР»Р°РІРЅРѕ РїСЂРёРµРґРµС‚.
+    view->centerOn(shape->center());
+
+    // РџРѕРґСЃРІРµС‚РєР°: Р¶С‘Р»С‚С‹Р№ С†РІРµС‚ + С‚РѕР»СЃС‚Р°СЏ РєСЂР°СЃРЅР°СЏ СЂР°РјРєР°
+    shape->setHighlighted(true);
+
+    // Р§РµСЂРµР· 2 СЃРµРєСѓРЅРґС‹ РІРѕР·РІСЂР°С‰Р°РµРј РѕР±С‹С‡РЅС‹Р№ РІРёРґ.
+    // singleShot(2000, ...) вЂ” РѕС‚Р»РѕР¶РµРЅРЅС‹Р№ РІС‹Р·РѕРІ, РЅРµ Р±Р»РѕРєРёСЂСѓРµС‚ UI.
+    // Р—Р°С…РІР°С‚С‹РІР°РµРј shape РїРѕ Р·РЅР°С‡РµРЅРёСЋ (СѓРєР°Р·Р°С‚РµР»СЊ) вЂ” РѕР±СЉРµРєС‚ Р¶РёРІ,
+    // С‚.Рє. РѕРЅ РІР»Р°РґРµРµС‚ scene.
+    QTimer::singleShot(2000, this, [shape]() {
+        shape->setHighlighted(false);
+        });
+
+    statusBar()->showMessage(QString("РџРµСЂРµС€Р»Рё Рє С„РёРіСѓСЂРµ ID: %1").arg(shapeId), 3000);
 }
